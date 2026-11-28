@@ -544,16 +544,6 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
         onSave(currentScenario)
         editorController?.dismiss()
     }
-    arguments.launch = { [weak editorController] in
-        onSave(currentScenario)
-        guard let window = editorController?.view.window else { return }
-        let preview = ScenarioChatPreview(scenario: currentScenario, onClose: { [weak window] in
-            window?.subviews.first(where: { $0 is ScenarioChatPreview })?.removeFromSuperview()
-        })
-        preview.frame = window.bounds
-        preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        window.addSubview(preview)
-    }
     arguments.addMessage = {
         currentScenario.messages.append("")
         scenarioPromise.set(currentScenario)
@@ -582,6 +572,16 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
     let controller = ScenarioStudioItemListController(context: context, state: state)
     editorController = controller
     controller.navigationPresentation = .modal
+    arguments.launch = { [weak controller] in
+        onSave(currentScenario)
+        guard let window = controller?.view.window else { return }
+        let preview = ScenarioChatPreview(scenario: currentScenario, onClose: { [weak window] in
+            window?.subviews.first(where: { $0 is ScenarioChatPreview })?.removeFromSuperview()
+        })
+        preview.frame = window.bounds
+        preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.addSubview(preview)
+    }
     arguments.openParameters = { [weak controller] in
         let page = scenarioStudioSubpageController(context: context, scenarioPromise: scenarioPromise, arguments: arguments, title: "Параметры", parameters: true)
         controller?.push(page)
