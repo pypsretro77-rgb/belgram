@@ -2147,8 +2147,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
 
     private func presentScenarioDemoIfNeeded() {
         guard !self.didCheckScenarioDemo else { return }
-        self.didCheckScenarioDemo = true
+        // The history callback can run while navigation is still switching chats.
+        // Keep checking until the destination peer matches the queued scenario.
         guard let scenario = ScenarioStudioModel.takeActiveDemo(for: self.chatLocation.peerId) else { return }
+        self.didCheckScenarioDemo = true
         let overlay = ScenarioDemoOverlay(scenario: scenario)
         self.view.addSubview(overlay)
         NSLayoutConstraint.activate([
