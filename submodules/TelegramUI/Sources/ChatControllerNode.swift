@@ -610,14 +610,21 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
             namespace: Namespaces.Peer.CloudUser,
             id: PeerId.Id._internalFromInt64Value(selectedUserId)
         )
-        ScenarioStudioModel.activateDemo(currentScenario)
-        context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
-            navigationController: navigationController,
-            context: context,
-            chatLocation: .peer(peerId),
-            subject: nil,
-            keepStack: .always
-        ))
+        context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+        |> deliverOnMainQueue
+        |> start(next: { peer in
+            guard let peer else {
+                return
+            }
+            ScenarioStudioModel.activateDemo(currentScenario)
+            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
+                navigationController: navigationController,
+                context: context,
+                chatLocation: .peer(peer),
+                subject: nil,
+                keepStack: .always
+            ))
+        })
     }
     arguments.openParameters = { [weak controller] in
         let page = scenarioStudioSubpageController(context: context, scenarioPromise: scenarioPromise, arguments: arguments, title: "Параметры", parameters: true)
