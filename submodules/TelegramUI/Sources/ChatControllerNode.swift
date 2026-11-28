@@ -145,6 +145,24 @@ private enum ScenarioStudioModel {
             UserDefaults.standard.set(data, forKey: storageKey)
         }
     }
+
+    private static let activeScenarioKey = "BelgramScenarioStudio.ActiveDemo"
+
+    static func activateDemo(_ scenario: Scenario) {
+        guard let data = try? JSONEncoder().encode(scenario) else { return }
+        UserDefaults.standard.set(data, forKey: activeScenarioKey)
+    }
+
+    static func takeActiveDemo(for peerId: PeerId?) -> Scenario? {
+        guard let peerId,
+              let data = UserDefaults.standard.data(forKey: activeScenarioKey),
+              let scenario = try? JSONDecoder().decode(Scenario.self, from: data),
+              scenario.selectedUserId == peerId.id._internalGetInt64Value() else {
+            return nil
+        }
+        UserDefaults.standard.removeObject(forKey: activeScenarioKey)
+        return scenario
+    }
 }
 
 private final class ScenarioStudioMenuArguments {
@@ -592,6 +610,7 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
             namespace: Namespaces.Peer.CloudUser,
             id: PeerId.Id._internalFromInt64Value(selectedUserId)
         )
+        ScenarioStudioModel.activateDemo(currentScenario)
         context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
             navigationController: navigationController,
             context: context,
@@ -599,7 +618,6 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
             subject: nil,
             keepStack: .always
         ))
-        
     }
     arguments.openParameters = { [weak controller] in
         let page = scenarioStudioSubpageController(context: context, scenarioPromise: scenarioPromise, arguments: arguments, title: "Параметры", parameters: true)
@@ -933,6 +951,134 @@ final class VideoNavigationControllerDropContentItem: NavigationControllerDropCo
     }
 }
 
+private final class ScenarioDemoOverlay: UIView {
+    private let scenario: ScenarioStudioModel.Scenario
+    private let stack = UIStackView()
+    private let scrollView = UIScrollView()
+    private var messageIndex = 0
+    private var isClosed = false
+
+    init(scenario: ScenarioStudioModel.Scenario) {
+        self.scenario = scenario
+        super.init(frame: .zero)
+        self.backgroundColor = UIColor(white: 0.08, alpha: 0.94)
+        self.layer.cornerRadius = 14.0
+        self.clipsToBounds = true
+        self.translatesAutoresizingMaskIntoConstraints = false
+
+        let header = UIStackView()
+        header.axis = .horizontal
+        header.alignment = .center
+        header.spacing = 8.0
+        let title = UILabel()
+        title.text = "DEMO · СЦЕНАРИЙ"
+        title.textColor = UIColor(red: 1.0, green: 0.82, blue: 0.35, alpha: 1.0)
+        title.font = UIFont.systemFont(ofSize: 11.0, weight: .bold)
+        let close = UIButton(type: .system)
+        close.setTitle("Закрыть", for: .normal)
+        close.setTitleColor(.white, for: .normal)
+        close.titleLabel?.font = UIFont.systemFont(ofSize: 12.0, weight: .medium)
+        close.addTarget(self, action: #selector(closePressed), for: .touchUpInside)
+        header.addArrangedSubview(title)
+        header.addArrangedSubview(UIView())
+        header.addArrangedSubview(close)
+        header.translatesAutoresizingMaskIntoConstraints = false
+        self.addSubview(header)
+
+        self.scrollView.translatesAutoresizingMaskIntoConstraints = false
+        self.scrollView.alwaysBounceVertical = true
+        self.addSubview(self.scrollView)
+        self.stack.axis = .vertical
+        self.stack.alignment = .fill
+        self.stack.spacing = 6.0
+        self.stack.translatesAutoresizingMaskIntoConstraints = false
+        self.scrollView.addSubview(self.stack)
+
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: self.topAnchor, constant: 9.0),
+            header.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 10.0),
+            header.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -10.0),
+            self.scrollView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 7.0),
+            self.scrollView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 8.0),
+            self.scrollView.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -8.0),
+            self.scrollView.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant: -8.0),
+            self.stack.topAnchor.constraint(equalTo: self.scrollView.contentLayoutGuide.topAnchor),
+            self.stack.leadingAnchor.constraint(equalTo: self.scrollView.frameLayoutGuide.leadingAnchor),
+            self.stack.trailingAnchor.constraint(equalTo: self.scrollView.frameLayoutGuide.trailingAnchor),
+            self.stack.bottomAnchor.constraint(equalTo: self.scrollView.contentLayoutGuide.bottomAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func start() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+            self?.showNextMessage()
+        }
+    }
+
+    private func showNextMessage() {
+        guard !self.isClosed, self.window != nil, self.messageIndex < self.scenario.messages.count else { return }
+        let line = self.scenario.messages[self.messageIndex]
+        self.messageIndex += 1
+        let isOutgoing = line.hasPrefix("Я:") || line.hasPrefix("Я :") || line.hasPrefix("Me:")
+        let body = line
+            .replacingOccurrences(of: "Я:", with: "")
+            .replacingOccurrences(of: "Я :", with: "")
+            .replacingOccurrences(of: "Me:", with: "")
+            .replacingOccurrences(of: "Собеседник:", with: "")
+            .replacingOccurrences(of: "Собеседник :", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let bubble = UILabel()
+        bubble.numberOfLines = 0
+        bubble.font = UIFont.systemFont(ofSize: 13.0)
+        bubble.textColor = .white
+        bubble.text = (isOutgoing ? "DEMO · Я: " : "DEMO · Собеседник: ") + body
+        bubble.backgroundColor = isOutgoing
+            ? UIColor(red: 0.16, green: 0.42, blue: 0.30, alpha: 1.0)
+            : UIColor(white: 0.22, alpha: 1.0)
+        bubble.layer.cornerRadius = 9.0
+        bubble.clipsToBounds = true
+        bubble.layoutMargins = UIEdgeInsets(top: 7.0, left: 8.0, bottom: 7.0, right: 8.0)
+        let container = UIView()
+        bubble.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(bubble)
+        if isOutgoing {
+            NSLayoutConstraint.activate([
+                bubble.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                bubble.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 24.0)
+            ])
+        } else {
+            NSLayoutConstraint.activate([
+                bubble.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                bubble.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -24.0)
+            ])
+        }
+        NSLayoutConstraint.activate([
+            bubble.topAnchor.constraint(equalTo: container.topAnchor),
+            bubble.bottomAnchor.constraint(equalTo: container.bottomAnchor)
+        ])
+        self.stack.addArrangedSubview(container)
+        self.layoutIfNeeded()
+        self.scrollView.setContentOffset(CGPoint(x: 0.0, y: max(0.0, self.scrollView.contentSize.height - self.scrollView.bounds.height)), animated: true)
+
+        guard self.messageIndex < self.scenario.messages.count else { return }
+        let parsedInterval = Double(self.scenario.interval.replacingOccurrences(of: ",", with: ".")) ?? 1.0
+        let delay = min(30.0, max(0.5, parsedInterval))
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.showNextMessage()
+        }
+    }
+
+    @objc private func closePressed() {
+        self.isClosed = true
+        self.removeFromSuperview()
+    }
+}
+
 private final class ChatControllerNodeView: UITracingLayerView, WindowInputAccessoryHeightProvider {
     weak var node: ChatControllerNode?
     var inputAccessoryHeight: (() -> CGFloat)?
@@ -1033,6 +1179,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     private weak var controller: ChatControllerImpl?
     private weak var scenarioStudioController: ItemListController?
     private var scenarioStudioTapGesture: UITapGestureRecognizer?
+    private var scenarioDemoOverlay: ScenarioDemoOverlay?
+    private var didCheckScenarioDemo = false
     
     let navigationBar: NavigationBar?
     let statusBar: StatusBar?
@@ -1988,6 +2136,23 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         let studioController = scenarioStudioMenuController(context: self.context)
         self.scenarioStudioController = studioController
         controller.present(studioController, in: .window(.root), with: ViewControllerPresentationArguments(presentationAnimation: .modalSheet))
+    }
+
+    private func presentScenarioDemoIfNeeded() {
+        guard !self.didCheckScenarioDemo else { return }
+        self.didCheckScenarioDemo = true
+        guard let scenario = ScenarioStudioModel.takeActiveDemo(for: self.chatLocation.peerId) else { return }
+        let overlay = ScenarioDemoOverlay(scenario: scenario)
+        self.view.addSubview(overlay)
+        NSLayoutConstraint.activate([
+            overlay.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -10.0),
+            overlay.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -78.0),
+            overlay.widthAnchor.constraint(equalToConstant: 280.0),
+            overlay.heightAnchor.constraint(lessThanOrEqualToConstant: 250.0),
+            overlay.heightAnchor.constraint(greaterThanOrEqualToConstant: 70.0)
+        ])
+        self.scenarioDemoOverlay = overlay
+        overlay.start()
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -6700,6 +6865,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             strongSelf.updateIsEmpty(emptyType, wasLoading: wasLoading, animated: animated)
         }
         
+        self.presentScenarioDemoIfNeeded()
+
         if self.scenarioStudioTapGesture == nil {
             let scenarioStudioTapGesture = UITapGestureRecognizer(target: self, action: #selector(self.toggleScenarioStudio))
             scenarioStudioTapGesture.numberOfTapsRequired = 3
