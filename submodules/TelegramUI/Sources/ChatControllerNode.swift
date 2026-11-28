@@ -599,7 +599,7 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
             subject: nil,
             keepStack: .always
         ))
-        controller.dismiss()
+        
     }
     arguments.openParameters = { [weak controller] in
         let page = scenarioStudioSubpageController(context: context, scenarioPromise: scenarioPromise, arguments: arguments, title: "Параметры", parameters: true)
@@ -1016,7 +1016,8 @@ private final class PendingSwitchToChatLocation {
     let historyNode: ChatHistoryListNodeImpl
     let animationDirection: ChatControllerAnimateInnerChatSwitchDirection?
     
-    init(        historyNode: ChatHistoryListNodeImpl,
+    init(
+        historyNode: ChatHistoryListNodeImpl,
         animationDirection: ChatControllerAnimateInnerChatSwitchDirection?
     ) {
         self.historyNode = historyNode
@@ -2015,7 +2016,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                 switch emptyType {
                 case .generic:
                     mappedType = .generic
-                case .joined:                    mappedType = .joined
+                case .joined:
+                    mappedType = .joined
                 case .clearedHistory:
                     mappedType = .clearedHistory
                 case .topic:
@@ -3014,7 +3016,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             
             let messageTransitionNode = ChatMessageTransitionNodeImpl(listNode: self.historyNode, animationParameters: self.messageTransitionNode.animationParameters, getContentAreaInScreenSpace: { [weak self] in
                 guard let self else {
-                    return CGRect()                }
+                    return CGRect()
+                }
                 return self.view.convert(self.frameForVisibleArea(), to: nil)
             }, onTransitionEvent: { [weak self] transition in
                 guard let self else {
@@ -4013,7 +4016,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                 animatedTransition = protoTransition
             } else {
                 animatedTransition = .animated(duration: 0.4, curve: .spring)
-            }            self.performAnimateInAsOverlay(from: scheduledAnimateInAsOverlayFromNode, transition: animatedTransition)
+            }
+            self.performAnimateInAsOverlay(from: scheduledAnimateInAsOverlayFromNode, transition: animatedTransition)
         }
         
         self.updatePlainInputSeparator(transition: transition)
@@ -5012,7 +5016,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     }
     
     func sendButtonFrame() -> CGRect? {
-        if let frame = self.textInputPanelNode?.sendActionButtons.frame {            return self.textInputPanelNode?.convert(frame, to: self)
+        if let frame = self.textInputPanelNode?.sendActionButtons.frame {
+            return self.textInputPanelNode?.convert(frame, to: self)
         } else {
             return nil
         }
@@ -6011,7 +6016,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                 sendWithoutFormatting: sendWithoutFormatting) == .rich
             
             var inlineStickers: [MediaId: Media] = [:]
-            var firstLockedPremiumEmoji: TelegramMediaFile?            var bubbleUpEmojiOrStickersetsById: [Int64: ItemCollectionId] = [:]
+            var firstLockedPremiumEmoji: TelegramMediaFile?
+            var bubbleUpEmojiOrStickersetsById: [Int64: ItemCollectionId] = [:]
             effectiveInputText.enumerateAttribute(ChatTextInputAttributes.customEmoji, in: NSRange(location: 0, length: effectiveInputText.length), using: { value, _, _ in
                 if let value = value as? ChatTextInputTextCustomEmojiAttribute {
                     if let file = value.file {
