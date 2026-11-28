@@ -574,13 +574,32 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
     controller.navigationPresentation = .modal
     arguments.launch = { [weak controller] in
         onSave(currentScenario)
-        guard let window = controller?.view.window else { return }
-        let preview = ScenarioChatPreview(scenario: currentScenario, onClose: { [weak window] in
-            window?.subviews.first(where: { $0 is ScenarioChatPreview })?.removeFromSuperview()
-        })
-        preview.frame = window.bounds
-        preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        window.addSubview(preview)
+        guard let controller else { return }
+        guard let selectedUserId = currentScenario.selectedUserId else {
+            let alert = UIAlertController(
+                title: "Не выбран собеседник",
+                message: "Откройте «Параметры» и выберите реального пользователя Telegram.",
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "Понятно", style: .default))
+            controller.present(alert, animated: true)
+            return
+        }
+        guard let navigationController = controller.navigationController as? NavigationController else {
+            return
+        }
+        let peerId = PeerId(
+            namespace: Namespaces.Peer.CloudUser,
+            id: PeerId.Id._internalFromInt64Value(selectedUserId)
+        )
+        context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
+            navigationController: navigationController,
+            context: context,
+            chatLocation: .peer(peerId),
+            subject: nil,
+            keepStack: .always
+        ))
+        controller.dismiss()
     }
     arguments.openParameters = { [weak controller] in
         let page = scenarioStudioSubpageController(context: context, scenarioPromise: scenarioPromise, arguments: arguments, title: "Параметры", parameters: true)
@@ -997,8 +1016,7 @@ private final class PendingSwitchToChatLocation {
     let historyNode: ChatHistoryListNodeImpl
     let animationDirection: ChatControllerAnimateInnerChatSwitchDirection?
     
-    init(
-        historyNode: ChatHistoryListNodeImpl,
+    init(        historyNode: ChatHistoryListNodeImpl,
         animationDirection: ChatControllerAnimateInnerChatSwitchDirection?
     ) {
         self.historyNode = historyNode
@@ -1997,8 +2015,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                 switch emptyType {
                 case .generic:
                     mappedType = .generic
-                case .joined:
-                    mappedType = .joined
+                case .joined:                    mappedType = .joined
                 case .clearedHistory:
                     mappedType = .clearedHistory
                 case .topic:
@@ -2997,8 +3014,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             
             let messageTransitionNode = ChatMessageTransitionNodeImpl(listNode: self.historyNode, animationParameters: self.messageTransitionNode.animationParameters, getContentAreaInScreenSpace: { [weak self] in
                 guard let self else {
-                    return CGRect()
-                }
+                    return CGRect()                }
                 return self.view.convert(self.frameForVisibleArea(), to: nil)
             }, onTransitionEvent: { [weak self] transition in
                 guard let self else {
@@ -3997,8 +4013,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                 animatedTransition = protoTransition
             } else {
                 animatedTransition = .animated(duration: 0.4, curve: .spring)
-            }
-            self.performAnimateInAsOverlay(from: scheduledAnimateInAsOverlayFromNode, transition: animatedTransition)
+            }            self.performAnimateInAsOverlay(from: scheduledAnimateInAsOverlayFromNode, transition: animatedTransition)
         }
         
         self.updatePlainInputSeparator(transition: transition)
@@ -4997,8 +5012,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     }
     
     func sendButtonFrame() -> CGRect? {
-        if let frame = self.textInputPanelNode?.sendActionButtons.frame {
-            return self.textInputPanelNode?.convert(frame, to: self)
+        if let frame = self.textInputPanelNode?.sendActionButtons.frame {            return self.textInputPanelNode?.convert(frame, to: self)
         } else {
             return nil
         }
@@ -5997,8 +6011,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                 sendWithoutFormatting: sendWithoutFormatting) == .rich
             
             var inlineStickers: [MediaId: Media] = [:]
-            var firstLockedPremiumEmoji: TelegramMediaFile?
-            var bubbleUpEmojiOrStickersetsById: [Int64: ItemCollectionId] = [:]
+            var firstLockedPremiumEmoji: TelegramMediaFile?            var bubbleUpEmojiOrStickersetsById: [Int64: ItemCollectionId] = [:]
             effectiveInputText.enumerateAttribute(ChatTextInputAttributes.customEmoji, in: NSRange(location: 0, length: effectiveInputText.length), using: { value, _, _ in
                 if let value = value as? ChatTextInputTextCustomEmojiAttribute {
                     if let file = value.file {
