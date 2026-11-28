@@ -2148,8 +2148,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             overlay.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -10.0),
             overlay.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -78.0),
             overlay.widthAnchor.constraint(equalToConstant: 280.0),
-            overlay.heightAnchor.constraint(lessThanOrEqualToConstant: 250.0),
-            overlay.heightAnchor.constraint(greaterThanOrEqualToConstant: 70.0)
+            overlay.heightAnchor.constraint(equalToConstant: 220.0)
         ])
         self.scenarioDemoOverlay = overlay
         overlay.start()
