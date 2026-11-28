@@ -1231,8 +1231,6 @@ extension ChatControllerImpl {
                                     }
                                 }
                                 filteredGifts = regularGifts.filter { colorFamily($0) == requestedBackground }
-                            } else if let requestedBackground {
-                                filteredGifts = regularGifts
                             } else {
                                 filteredGifts = regularGifts
                             }
