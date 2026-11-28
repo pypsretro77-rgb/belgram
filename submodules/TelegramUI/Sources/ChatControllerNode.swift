@@ -610,17 +610,17 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
             namespace: Namespaces.Peer.CloudUser,
             id: PeerId.Id._internalFromInt64Value(selectedUserId)
         )
-        context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+        let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
         |> deliverOnMainQueue
-        |> start(next: { peer in
-            guard let peer else {
+        let _ = peer.startStandalone(next: { enginePeer in
+            guard let enginePeer else {
                 return
             }
             ScenarioStudioModel.activateDemo(currentScenario)
             context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
                 navigationController: navigationController,
                 context: context,
-                chatLocation: .peer(peer),
+                chatLocation: .peer(enginePeer),
                 subject: nil,
                 keepStack: .always
             ))
