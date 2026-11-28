@@ -202,6 +202,7 @@ private final class ScenarioStudioEditorArguments {
     var openMessages: () -> Void = {}
     var choosePremiumBadge: () -> Void = {}
     var chooseContact: () -> Void = {}
+    var launch: () -> Void = {}
 }
 
 private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
@@ -223,6 +224,7 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
     case messagesHeader
     case message(index: Int, value: String)
     case save
+    case launch
 
     var section: ItemListSectionId {
         switch self {
@@ -230,7 +232,7 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
             return 0
         case .messagesHeader, .message:
             return 1
-        case .save:
+        case .save, .launch:
             return 2
         }
     }
@@ -254,6 +256,7 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
         case .messagesHeader: return 20
         case let .message(index, _): return 100 + Int32(index)
         case .save: return 10000
+        case .launch: return 10001
         }
     }
 
@@ -343,6 +346,10 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
         case .save:
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Сохранить сценарий", kind: .generic, alignment: .center, sectionId: self.section, style: .blocks, action: {
                 arguments.save()
+            })
+        case .launch:
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Запуск", kind: .generic, alignment: .center, sectionId: self.section, style: .blocks, action: {
+                arguments.launch()
             })
         }
     }
@@ -537,6 +544,16 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
         onSave(currentScenario)
         editorController?.dismiss()
     }
+    arguments.launch = { [weak editorController] in
+        onSave(currentScenario)
+        guard let window = editorController?.view.window else { return }
+        let preview = ScenarioChatPreview(scenario: currentScenario, onClose: { [weak window] in
+            window?.subviews.first(where: { $0 is ScenarioChatPreview })?.removeFromSuperview()
+        })
+        preview.frame = window.bounds
+        preview.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        window.addSubview(preview)
+    }
     arguments.addMessage = {
         currentScenario.messages.append("")
         scenarioPromise.set(currentScenario)
@@ -548,7 +565,7 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
     |> map { presentationData, scenario -> (ItemListControllerState, (ItemListNodeState, ScenarioStudioEditorArguments)) in
         let presentationData = presentationData.withUpdated(theme: presentationData.theme.withModalBlocksBackground())
         let itemPresentationData = ItemListPresentationData(presentationData)
-        let entries: [ScenarioStudioEditorEntry] = [.parameters, .messages, .save]
+        let entries: [ScenarioStudioEditorEntry] = [.parameters, .messages, .save, .launch]
 
         let controllerState = ItemListControllerState(
             presentationData: itemPresentationData,
@@ -664,7 +681,10 @@ private final class ScenarioChatPreview: UIView, UITextFieldDelegate {
         self.backgroundColor = UIColor(red: 0.91, green: 0.93, blue: 0.94, alpha: 1.0)
         self.build()
         self.loadAvatar()
-        self.playNextMessage()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+            guard let self, self.window != nil else { return }
+            self.playNextMessage()
+        }
     }
 
     required init?(coder: NSCoder) {
