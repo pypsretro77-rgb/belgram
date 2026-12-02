@@ -6987,7 +6987,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     }
     
     func prepareSwitchToChatLocation(chatLocation: ChatLocation, historyNode: ChatHistoryListNodeImpl, animationDirection: ChatControllerAnimateInnerChatSwitchDirection?) {
+        let previousPeerId = self.chatLocation.peerId
         self.chatLocation = chatLocation
+        if previousPeerId != chatLocation.peerId {
+            self.didCheckScenarioDemo = false
+            self.scenarioDemoOverlay?.removeFromSuperview()
+            self.scenarioDemoOverlay = nil
+        }
         if historyNode === self.historyNode {
             historyNode.updateChatLocation(chatLocation: chatLocation)
         } else {
@@ -6995,6 +7001,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                 historyNode: historyNode,
                 animationDirection: animationDirection
             )
+        }
+        // The node may be reused for an in-chat peer switch without another layout pass.
+        // Retry after the destination peer has been installed so the queued local demo starts.
+        DispatchQueue.main.async { [weak self] in
+            self?.presentScenarioDemoIfNeeded()
         }
     }
     
