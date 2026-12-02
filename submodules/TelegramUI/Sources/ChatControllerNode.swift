@@ -2063,7 +2063,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             groupingKey: nil,
             threadId: nil,
             timestamp: Int32(Date().timeIntervalSince1970),
-            flags: isOutgoing ? [.Outgoing] : [.Incoming],
+            flags: isOutgoing ? [] : [.Incoming],
             tags: [],
             globalTags: [],
             localTags: [],
@@ -6926,8 +6926,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         self.chatLocation = chatLocation
         if previousPeerId != chatLocation.peerId {
             self.didCheckScenarioDemo = false
-            self.scenarioDemoOverlay?.removeFromSuperview()
-            self.scenarioDemoOverlay = nil
         }
         if historyNode === self.historyNode {
             historyNode.updateChatLocation(chatLocation: chatLocation)
