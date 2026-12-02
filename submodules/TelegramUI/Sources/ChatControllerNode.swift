@@ -958,134 +958,6 @@ final class VideoNavigationControllerDropContentItem: NavigationControllerDropCo
     }
 }
 
-private final class ScenarioDemoOverlay: UIView {
-    private let scenario: ScenarioStudioModel.Scenario
-    private let stack = UIStackView()
-    private let scrollView = UIScrollView()
-    private var messageIndex = 0
-    private var isClosed = false
-
-    init(scenario: ScenarioStudioModel.Scenario) {
-        self.scenario = scenario
-        super.init(frame: .zero)
-        self.backgroundColor = UIColor(white: 0.08, alpha: 0.94)
-        self.layer.cornerRadius = 14.0
-        self.clipsToBounds = true
-        self.translatesAutoresizingMaskIntoConstraints = false
-
-        let header = UIStackView()
-        header.axis = .horizontal
-        header.alignment = .center
-        header.spacing = 8.0
-        let title = UILabel()
-        title.text = "DEMO · СЦЕНАРИЙ"
-        title.textColor = UIColor(red: 1.0, green: 0.82, blue: 0.35, alpha: 1.0)
-        title.font = UIFont.systemFont(ofSize: 11.0, weight: .bold)
-        let close = UIButton(type: .system)
-        close.setTitle("Закрыть", for: .normal)
-        close.setTitleColor(.white, for: .normal)
-        close.titleLabel?.font = UIFont.systemFont(ofSize: 12.0, weight: .medium)
-        close.addTarget(self, action: #selector(closePressed), for: .touchUpInside)
-        header.addArrangedSubview(title)
-        header.addArrangedSubview(UIView())
-        header.addArrangedSubview(close)
-        header.translatesAutoresizingMaskIntoConstraints = false
-        self.addSubview(header)
-
-        self.scrollView.translatesAutoresizingMaskIntoConstraints = false
-        self.scrollView.alwaysBounceVertical = true
-        self.addSubview(self.scrollView)
-        self.stack.axis = .vertical
-        self.stack.alignment = .fill
-        self.stack.spacing = 6.0
-        self.stack.translatesAutoresizingMaskIntoConstraints = false
-        self.scrollView.addSubview(self.stack)
-
-        NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: self.topAnchor, constant: 9.0),
-            header.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 10.0),
-            header.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -10.0),
-            self.scrollView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 7.0),
-            self.scrollView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 8.0),
-            self.scrollView.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -8.0),
-            self.scrollView.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant: -8.0),
-            self.stack.topAnchor.constraint(equalTo: self.scrollView.contentLayoutGuide.topAnchor),
-            self.stack.leadingAnchor.constraint(equalTo: self.scrollView.frameLayoutGuide.leadingAnchor),
-            self.stack.trailingAnchor.constraint(equalTo: self.scrollView.frameLayoutGuide.trailingAnchor),
-            self.stack.bottomAnchor.constraint(equalTo: self.scrollView.contentLayoutGuide.bottomAnchor)
-        ])
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func start() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-            self?.showNextMessage()
-        }
-    }
-
-    private func showNextMessage() {
-        guard !self.isClosed, self.window != nil, self.messageIndex < self.scenario.messages.count else { return }
-        let line = self.scenario.messages[self.messageIndex]
-        self.messageIndex += 1
-        let isOutgoing = line.hasPrefix("Я:") || line.hasPrefix("Я :") || line.hasPrefix("Me:")
-        let body = line
-            .replacingOccurrences(of: "Я:", with: "")
-            .replacingOccurrences(of: "Я :", with: "")
-            .replacingOccurrences(of: "Me:", with: "")
-            .replacingOccurrences(of: "Собеседник:", with: "")
-            .replacingOccurrences(of: "Собеседник :", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        let bubble = UILabel()
-        bubble.numberOfLines = 0
-        bubble.font = UIFont.systemFont(ofSize: 13.0)
-        bubble.textColor = .white
-        bubble.text = (isOutgoing ? "DEMO · Я: " : "DEMO · Собеседник: ") + body
-        bubble.backgroundColor = isOutgoing
-            ? UIColor(red: 0.16, green: 0.42, blue: 0.30, alpha: 1.0)
-            : UIColor(white: 0.22, alpha: 1.0)
-        bubble.layer.cornerRadius = 9.0
-        bubble.clipsToBounds = true
-        bubble.layoutMargins = UIEdgeInsets(top: 7.0, left: 8.0, bottom: 7.0, right: 8.0)
-        let container = UIView()
-        bubble.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(bubble)
-        if isOutgoing {
-            NSLayoutConstraint.activate([
-                bubble.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                bubble.leadingAnchor.constraint(greaterThanOrEqualTo: container.leadingAnchor, constant: 24.0)
-            ])
-        } else {
-            NSLayoutConstraint.activate([
-                bubble.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                bubble.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -24.0)
-            ])
-        }
-        NSLayoutConstraint.activate([
-            bubble.topAnchor.constraint(equalTo: container.topAnchor),
-            bubble.bottomAnchor.constraint(equalTo: container.bottomAnchor)
-        ])
-        self.stack.addArrangedSubview(container)
-        self.layoutIfNeeded()
-        self.scrollView.setContentOffset(CGPoint(x: 0.0, y: max(0.0, self.scrollView.contentSize.height - self.scrollView.bounds.height)), animated: true)
-
-        guard self.messageIndex < self.scenario.messages.count else { return }
-        let parsedInterval = Double(self.scenario.interval.replacingOccurrences(of: ",", with: ".")) ?? 1.0
-        let delay = min(30.0, max(0.5, parsedInterval))
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            self?.showNextMessage()
-        }
-    }
-
-    @objc private func closePressed() {
-        self.isClosed = true
-        self.removeFromSuperview()
-    }
-}
-
 private final class ChatControllerNodeView: UITracingLayerView, WindowInputAccessoryHeightProvider {
     weak var node: ChatControllerNode?
     var inputAccessoryHeight: (() -> CGFloat)?
@@ -1186,7 +1058,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     private weak var controller: ChatControllerImpl?
     private weak var scenarioStudioController: ItemListController?
     private var scenarioStudioTapGesture: UITapGestureRecognizer?
-    private var scenarioDemoOverlay: ScenarioDemoOverlay?
+    private var scenarioDemoMessageIds: [MessageId] = []
     private var didCheckScenarioDemo = false
     
     let navigationBar: NavigationBar?
@@ -2085,6 +1957,15 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         self.inputMediaNodeDataDisposable?.dispose()
         self.inlineSearchResultsReadyDisposable?.dispose()
         self.loadMoreSearchResultsDisposable?.dispose()
+
+        // Remove the temporary visual conversation when this chat controller closes.
+        let messageIds = self.scenarioDemoMessageIds
+        if !messageIds.isEmpty {
+            let postbox = self.context.account.postbox
+            let _ = postbox.transaction { transaction -> Void in
+                transaction.deleteMessages(messageIds, forEachMedia: nil)
+            }.start()
+        }
     }
     
     override func didLoad() {
@@ -2149,18 +2030,72 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         guard !self.didCheckScenarioDemo else { return }
         // The history callback can run while navigation is still switching chats.
         // Keep checking until the destination peer matches the queued scenario.
-        guard let scenario = ScenarioStudioModel.takeActiveDemo(for: self.chatLocation.peerId) else { return }
+        guard let peerId = self.chatLocation.peerId,
+              let scenario = ScenarioStudioModel.takeActiveDemo(for: self.chatLocation.peerId) else { return }
         self.didCheckScenarioDemo = true
-        let overlay = ScenarioDemoOverlay(scenario: scenario)
-        self.view.addSubview(overlay)
-        NSLayoutConstraint.activate([
-            overlay.trailingAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.trailingAnchor, constant: -10.0),
-            overlay.bottomAnchor.constraint(equalTo: self.view.safeAreaLayoutGuide.bottomAnchor, constant: -78.0),
-            overlay.widthAnchor.constraint(equalToConstant: 280.0),
-            overlay.heightAnchor.constraint(equalToConstant: 220.0)
-        ])
-        self.scenarioDemoOverlay = overlay
-        overlay.start()
+
+        // These are local Postbox-only messages in the Local namespace. They use the
+        // normal chat history renderer, but are never sent to Telegram's servers.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+            self?.showScenarioDemoMessage(scenario, peerId: peerId, index: 0)
+        }
+    }
+
+    private func showScenarioDemoMessage(_ scenario: ScenarioStudioModel.Scenario, peerId: PeerId, index: Int) {
+        guard index < scenario.messages.count else { return }
+
+        let line = scenario.messages[index]
+        let isOutgoing = line.hasPrefix("Я:") || line.hasPrefix("Я :") || line.hasPrefix("Me:")
+        let body = line
+            .replacingOccurrences(of: "Я:", with: "")
+            .replacingOccurrences(of: "Я :", with: "")
+            .replacingOccurrences(of: "Me:", with: "")
+            .replacingOccurrences(of: "Собеседник:", with: "")
+            .replacingOccurrences(of: "Собеседник :", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let uniqueId = Int64.random(in: 1 ..< Int64.max)
+        let localMessage = StoreMessage(
+            peerId: peerId,
+            namespace: Namespaces.Message.Local,
+            customStableId: nil,
+            globallyUniqueId: uniqueId,
+            groupingKey: nil,
+            threadId: nil,
+            timestamp: Int32(Date().timeIntervalSince1970),
+            flags: isOutgoing ? [.Outgoing] : [.Incoming],
+            tags: [],
+            globalTags: [],
+            localTags: [],
+            forwardInfo: nil,
+            authorId: isOutgoing ? self.context.account.peerId : peerId,
+            text: body,
+            attributes: [],
+            media: []
+        )
+
+        let account = self.context.account
+        let _ = (account.postbox.transaction { transaction -> MessageId? in
+            return transaction.addMessages([localMessage], location: .Random)[uniqueId]
+        }
+        |> deliverOnMainQueue).start(next: { [weak self] messageId in
+            guard let messageId else { return }
+            guard let self else {
+                let _ = account.postbox.transaction { transaction -> Void in
+                    transaction.deleteMessages([messageId], forEachMedia: nil)
+                }.start()
+                return
+            }
+            self.scenarioDemoMessageIds.append(messageId)
+
+            if index + 1 < scenario.messages.count {
+                let parsedInterval = Double(scenario.interval.replacingOccurrences(of: ",", with: ".")) ?? 1.0
+                let delay = min(30.0, max(0.5, parsedInterval))
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    self?.showScenarioDemoMessage(scenario, peerId: peerId, index: index + 1)
+                }
+            }
+        })
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
