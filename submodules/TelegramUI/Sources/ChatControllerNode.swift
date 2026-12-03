@@ -1119,7 +1119,6 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     private weak var scenarioStudioController: ItemListController?
     private var scenarioStudioTapGesture: UITapGestureRecognizer?
     private var scenarioDemoMessageIds: [MessageId] = []
-    private var didCheckScenarioDemo = false
     
     let navigationBar: NavigationBar?
     let statusBar: StatusBar?
@@ -2087,13 +2086,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     }
 
     private func presentScenarioDemoIfNeeded() {
-        guard !self.didCheckScenarioDemo else { return }
         // The history callback can run while navigation is still switching chats.
         // Keep checking until the destination peer matches the queued scenario.
         guard let peerId = self.chatLocation.peerId,
               let scenario = ScenarioStudioModel.takeActiveDemo(for: self.chatLocation.peerId) else { return }
-        self.didCheckScenarioDemo = true
-
         // These are local Postbox-only messages in the Local namespace. They use the
         // normal chat history renderer, but are never sent to Telegram's servers.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
@@ -6983,11 +6979,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     }
     
     func prepareSwitchToChatLocation(chatLocation: ChatLocation, historyNode: ChatHistoryListNodeImpl, animationDirection: ChatControllerAnimateInnerChatSwitchDirection?) {
-        let previousPeerId = self.chatLocation.peerId
         self.chatLocation = chatLocation
-        if previousPeerId != chatLocation.peerId {
-            self.didCheckScenarioDemo = false
-        }
         if historyNode === self.historyNode {
             historyNode.updateChatLocation(chatLocation: chatLocation)
         } else {
