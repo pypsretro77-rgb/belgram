@@ -2170,7 +2170,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             groupingKey: nil,
             threadId: nil,
             timestamp: Int32(Date().timeIntervalSince1970),
-            flags: isOutgoing ? [.Outgoing] : [.Incoming],
+            flags: isOutgoing ? [] : [.Incoming],
             tags: [],
             globalTags: [],
             localTags: [],
