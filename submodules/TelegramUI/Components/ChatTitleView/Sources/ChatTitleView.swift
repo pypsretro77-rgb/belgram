@@ -180,6 +180,23 @@ enum ChatTitleCredibilityIcon: Equatable {
 }
 
 public final class ChatTitleView: UIView, NavigationBarTitleView {
+    public enum ScenarioStatus {
+        case online
+        case typing
+    }
+
+    private static var scenarioStatusOverrides: [EnginePeer.Id: ScenarioStatus] = [:]
+    private static let scenarioStatusChanged = Notification.Name("BelgramScenarioChatTitleStatusChanged")
+
+    public static func setScenarioStatus(peerId: EnginePeer.Id, status: ScenarioStatus?) {
+        if let status {
+            scenarioStatusOverrides[peerId] = status
+        } else {
+            scenarioStatusOverrides.removeValue(forKey: peerId)
+        }
+        NotificationCenter.default.post(name: scenarioStatusChanged, object: nil)
+    }
+
     public enum AnimateFromSnapshotDirection {
         case up
         case down
@@ -223,6 +240,7 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
     private var titleStatusIcon: ChatTitleCredibilityIcon = .none
     
     private var presenceManager: PeerPresenceStatusManager?
+    private var scenarioStatusObserver: NSObjectProtocol?
     
     private var pointerInteraction: PointerInteraction?
     
@@ -521,6 +539,22 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
         let titleTheme = self.theme
         
         var state = ChatTitleActivityNodeState.none
+        let scenarioStatus: ScenarioStatus? = {
+            if case let .peer(peerView, _, _, _, _, _, _, _, _) = self.titleContent {
+                return Self.scenarioStatusOverrides[peerView.peerId]
+            }
+            return nil
+        }()
+        if let scenarioStatus {
+            switch scenarioStatus {
+            case .online:
+                let text = NSAttributedString(string: "в сети", font: subtitleFont, textColor: titleTheme.rootController.navigationBar.accentTextColor)
+                state = .info(text, .online)
+            case .typing:
+                let text = NSAttributedString(string: self.strings.Conversation_typing, font: subtitleFont, textColor: titleTheme.rootController.navigationBar.accentTextColor)
+                state = .typingText(text, titleTheme.rootController.navigationBar.accentTextColor)
+            }
+        } else {
         switch self.networkState {
         case .waitingForNetwork, .connecting, .updating:
             var infoText: String
@@ -749,6 +783,8 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
             }
         }
         
+        }
+        
         if self.activityNode.transitionToState(state, animation: enableAnimation ? .slide : .none) {
             if !self.manualLayout, let size = self.validLayout {
                 let _ = self.updateLayout(availableSize: size, transition: enableAnimation ? .animated(duration: 0.3, curve: .spring) : .immediate)
@@ -810,6 +846,9 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
         self.addSubnode(self.button)
         
         self.presenceManager = PeerPresenceStatusManager(update: { [weak self] in
+            let _ = self?.updateStatus()
+        })
+        self.scenarioStatusObserver = NotificationCenter.default.addObserver(forName: Self.scenarioStatusChanged, object: nil, queue: .main, using: { [weak self] _ in
             let _ = self?.updateStatus()
         })
         
