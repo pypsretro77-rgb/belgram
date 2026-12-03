@@ -80,6 +80,23 @@ import ChatRichTextEditorComposer
 import EmojiStatusSelectionComponent
 import EntityKeyboard
 
+private func scenarioLineIsOutgoing(_ line: String) -> Bool {
+    let normalized = line.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    return normalized.hasPrefix("я:") || normalized.hasPrefix("я :")
+        || normalized.hasPrefix("я;") || normalized.hasPrefix("я ;")
+        || normalized.hasPrefix("me:") || normalized.hasPrefix("me;")
+}
+
+private func scenarioMessageBody(_ line: String) -> String {
+    var result = line.trimmingCharacters(in: .whitespacesAndNewlines)
+    let prefixes = ["Я:", "Я :", "Я;", "Я ;", "Me:", "Me;", "Собеседник:", "Собеседник :", "Собеседник;", "Собеседник ;"]
+    for prefix in prefixes where result.lowercased().hasPrefix(prefix.lowercased()) {
+        result = String(result.dropFirst(prefix.count))
+        break
+    }
+    return result.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 private enum ScenarioStudioModel {
     fileprivate struct Scenario: Codable, Equatable {
         var name: String
@@ -2119,7 +2136,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         // These are local Postbox-only messages in the Local namespace. They use the
         // normal chat history renderer, but are never sent to Telegram's servers.
         let firstLine = scenario.messages.first ?? ""
-        let firstIsIncoming = !firstLine.hasPrefix("Я:") && !firstLine.hasPrefix("Я :") && !firstLine.hasPrefix("Me:")
+        let firstIsIncoming = !scenarioLineIsOutgoing(firstLine)
         if firstIsIncoming && scenario.showTypingStatus {
             ChatTitleView.setScenarioStatus(peerId: peerId, status: .typing)
         } else if scenario.showOnlineStatus {
@@ -2136,19 +2153,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         guard index < scenario.messages.count else { return }
 
         let line = scenario.messages[index]
-        let isOutgoing = line.hasPrefix("Я:") || line.hasPrefix("Я :") || line.hasPrefix("Me:")
+        let isOutgoing = scenarioLineIsOutgoing(line)
         if scenario.showOnlineStatus {
             ChatTitleView.setScenarioStatus(peerId: peerId, status: .online)
         } else {
             ChatTitleView.setScenarioStatus(peerId: peerId, status: nil)
         }
-        let body = line
-            .replacingOccurrences(of: "Я:", with: "")
-            .replacingOccurrences(of: "Я :", with: "")
-            .replacingOccurrences(of: "Me:", with: "")
-            .replacingOccurrences(of: "Собеседник:", with: "")
-            .replacingOccurrences(of: "Собеседник :", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let body = scenarioMessageBody(line)
 
         let uniqueId = Int64.random(in: 1 ..< Int64.max)
         let localMessage = StoreMessage(
@@ -2159,7 +2170,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             groupingKey: nil,
             threadId: nil,
             timestamp: Int32(Date().timeIntervalSince1970),
-            flags: isOutgoing ? [] : [.Incoming],
+            flags: isOutgoing ? [.Outgoing] : [.Incoming],
             tags: [],
             globalTags: [],
             localTags: [],
@@ -2186,7 +2197,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
 
             if index + 1 < scenario.messages.count {
                 let nextLine = scenario.messages[index + 1]
-                let nextIsIncoming = !nextLine.hasPrefix("Я:") && !nextLine.hasPrefix("Я :") && !nextLine.hasPrefix("Me:")
+                let nextIsIncoming = !scenarioLineIsOutgoing(nextLine)
                 if nextIsIncoming && scenario.showTypingStatus {
                     ChatTitleView.setScenarioStatus(peerId: peerId, status: .typing)
                 } else if scenario.showOnlineStatus {
