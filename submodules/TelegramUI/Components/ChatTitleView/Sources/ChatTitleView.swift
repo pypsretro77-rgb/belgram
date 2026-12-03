@@ -541,7 +541,16 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
         var state = ChatTitleActivityNodeState.none
         let scenarioStatus: ScenarioStatus? = {
             if case let .peer(peerView, _, _, _, _, _, _, _, _) = self.titleContent {
-                return Self.scenarioStatusOverrides[peerView.peerId]
+                // The scenario runner and the navigation title can briefly refer to
+                // different peer-view instances while the destination chat is loading.
+                // Keep the exact peer match first, then use the sole active scenario
+                // override so the simulated status is not lost during that transition.
+                if let status = Self.scenarioStatusOverrides[peerView.peerId] {
+                    return status
+                }
+                if Self.scenarioStatusOverrides.count == 1 {
+                    return Self.scenarioStatusOverrides.values.first
+                }
             }
             return nil
         }()
