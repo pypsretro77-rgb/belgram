@@ -1149,6 +1149,12 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
         return availableSize
     }
     
+    deinit {
+        if let observer = self.scenarioStatusObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
     @objc private func buttonPressed() {
         self.pressed?()
     }
