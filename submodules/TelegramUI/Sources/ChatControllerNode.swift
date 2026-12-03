@@ -87,6 +87,7 @@ private enum ScenarioStudioModel {
         var username: String
         var avatar: String
         var interval: String
+        var messageIntervals: [String]
         var premium: Bool
         var premiumBadge: String
         var premiumBadgeFileId: Int64?
@@ -94,15 +95,16 @@ private enum ScenarioStudioModel {
         var messages: [String]
 
         private enum CodingKeys: String, CodingKey {
-            case name, contact, username, avatar, interval, premium, premiumBadge, premiumBadgeFileId, selectedUserId, messages
+            case name, contact, username, avatar, interval, messageIntervals, premium, premiumBadge, premiumBadgeFileId, selectedUserId, messages
         }
 
-        init(name: String, contact: String, avatar: String, interval: String, messages: [String], username: String = "@username", premium: Bool = false, premiumBadge: String = "★", premiumBadgeFileId: Int64? = nil, selectedUserId: Int64? = nil) {
+        init(name: String, contact: String, avatar: String, interval: String, messages: [String], messageIntervals: [String] = [], username: String = "@username", premium: Bool = false, premiumBadge: String = "★", premiumBadgeFileId: Int64? = nil, selectedUserId: Int64? = nil) {
             self.name = name
             self.contact = contact
             self.username = username
             self.avatar = avatar
             self.interval = interval
+            self.messageIntervals = messageIntervals
             self.premium = premium
             self.premiumBadge = premiumBadge
             self.premiumBadgeFileId = premiumBadgeFileId
@@ -117,11 +119,12 @@ private enum ScenarioStudioModel {
             self.username = try c.decodeIfPresent(String.self, forKey: .username) ?? "@username"
             self.avatar = try c.decodeIfPresent(String.self, forKey: .avatar) ?? ""
             self.interval = try c.decodeIfPresent(String.self, forKey: .interval) ?? "0.8"
+            self.messages = try c.decodeIfPresent([String].self, forKey: .messages) ?? []
+            self.messageIntervals = try c.decodeIfPresent([String].self, forKey: .messageIntervals) ?? Array(repeating: self.interval, count: self.messages.count)
             self.premium = try c.decodeIfPresent(Bool.self, forKey: .premium) ?? false
             self.premiumBadge = try c.decodeIfPresent(String.self, forKey: .premiumBadge) ?? "★"
             self.premiumBadgeFileId = try c.decodeIfPresent(Int64.self, forKey: .premiumBadgeFileId)
             self.selectedUserId = try c.decodeIfPresent(Int64.self, forKey: .selectedUserId)
-            self.messages = try c.decodeIfPresent([String].self, forKey: .messages) ?? []
         }
     }
 
@@ -221,6 +224,7 @@ private final class ScenarioStudioEditorArguments {
     var choosePremiumBadge: () -> Void = {}
     var chooseContact: () -> Void = {}
     var launch: () -> Void = {}
+    var deleteScenario: () -> Void = {}
 }
 
 private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
@@ -241,16 +245,18 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
     case user(value: String)
     case messagesHeader
     case message(index: Int, value: String)
+    case messageInterval(index: Int, value: String)
     case save
+    case deleteScenario
     case launch
 
     var section: ItemListSectionId {
         switch self {
         case .parameters, .messages, .parametersHeader, .field, .premium, .premiumBadge, .user:
             return 0
-        case .messagesHeader, .message:
+        case .messagesHeader, .message, .messageInterval:
             return 1
-        case .save, .launch:
+        case .save, .launch, .deleteScenario:
             return 2
         }
     }
@@ -273,8 +279,10 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
         case .user: return 17
         case .messagesHeader: return 20
         case let .message(index, _): return 100 + Int32(index)
+        case let .messageInterval(index, _): return 200 + Int32(index)
         case .save: return 10000
         case .launch: return 10001
+        case .deleteScenario: return 10002
         }
     }
 
@@ -361,9 +369,34 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
                     arguments.update(scenario)
                 }
             )
+        case let .messageInterval(index, value):
+            let attributedTitle = NSAttributedString(string: "Интервал после, сек.", font: Font.regular(presentationData.fontSize.itemListBaseFontSize), textColor: presentationData.theme.list.itemPrimaryTextColor)
+            return ItemListSingleLineInputItem(
+                presentationData: presentationData,
+                systemStyle: .glass,
+                title: attributedTitle,
+                text: value,
+                placeholder: "1",
+                type: .decimal,
+                sectionId: self.section,
+                textUpdated: { value in
+                    var scenario = arguments.current()
+                    while scenario.messageIntervals.count < scenario.messages.count {
+                        scenario.messageIntervals.append(scenario.interval)
+                    }
+                    guard scenario.messageIntervals.indices.contains(index) else { return }
+                    scenario.messageIntervals[index] = value
+                    arguments.update(scenario)
+                },
+                action: {}
+            )
         case .save:
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Сохранить сценарий", kind: .generic, alignment: .center, sectionId: self.section, style: .blocks, action: {
                 arguments.save()
+            })
+        case .deleteScenario:
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Удалить сценарий", kind: .generic, alignment: .center, sectionId: self.section, style: .blocks, action: {
+                arguments.deleteScenario()
             })
         case .launch:
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Запуск", kind: .generic, alignment: .center, sectionId: self.section, style: .blocks, action: {
@@ -440,6 +473,8 @@ private func scenarioStudioSubpageController(context: AccountContext, scenarioPr
             entries = [.messagesHeader]
             for (index, message) in scenario.messages.enumerated() {
                 entries.append(.message(index: index, value: message))
+                let delay = scenario.messageIntervals.indices.contains(index) ? scenario.messageIntervals[index] : scenario.interval
+                entries.append(.messageInterval(index: index, value: delay))
             }
         }
         let controllerState = ItemListControllerState(
@@ -546,7 +581,7 @@ private func scenarioStudioSubpageController(context: AccountContext, scenarioPr
     return controller
 }
 
-private func scenarioStudioEditorController(context: AccountContext, scenario: ScenarioStudioModel.Scenario, onSave: @escaping (ScenarioStudioModel.Scenario) -> Void) -> ItemListController {
+private func scenarioStudioEditorController(context: AccountContext, scenario: ScenarioStudioModel.Scenario, onSave: @escaping (ScenarioStudioModel.Scenario) -> Void, onDelete: @escaping () -> Void) -> ItemListController {
     var currentScenario = scenario
     let scenarioPromise = ValuePromise<ScenarioStudioModel.Scenario>(scenario, ignoreRepeated: true)
     let arguments = ScenarioStudioEditorArguments()
@@ -564,6 +599,7 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
     }
     arguments.addMessage = {
         currentScenario.messages.append("")
+        currentScenario.messageIntervals.append(currentScenario.interval)
         scenarioPromise.set(currentScenario)
         onSave(currentScenario)
     }
@@ -573,7 +609,7 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
     |> map { presentationData, scenario -> (ItemListControllerState, (ItemListNodeState, ScenarioStudioEditorArguments)) in
         let presentationData = presentationData.withUpdated(theme: presentationData.theme.withModalBlocksBackground())
         let itemPresentationData = ItemListPresentationData(presentationData)
-        let entries: [ScenarioStudioEditorEntry] = [.parameters, .messages, .save, .launch]
+        let entries: [ScenarioStudioEditorEntry] = [.parameters, .messages, .save, .launch, .deleteScenario]
 
         let controllerState = ItemListControllerState(
             presentationData: itemPresentationData,
@@ -590,6 +626,16 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
     let controller = ScenarioStudioItemListController(context: context, state: state)
     editorController = controller
     controller.navigationPresentation = .modal
+    arguments.deleteScenario = { [weak controller] in
+        guard let controller else { return }
+        let alert = UIAlertController(title: "Удалить сценарий?", message: "Это действие нельзя отменить.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Отмена", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Удалить", style: .destructive, handler: { _ in
+            onDelete()
+            controller.dismiss()
+        }))
+        controller.present(alert, animated: true)
+    }
     arguments.launch = { [weak controller] in
         onSave(currentScenario)
         guard let controller else { return }
@@ -680,6 +726,12 @@ private func scenarioStudioMenuController(context: AccountContext) -> ItemListCo
             current[index] = updated
             ScenarioStudioModel.save(current)
             scenariosPromise.set(current)
+        }, onDelete: {
+            var current = ScenarioStudioModel.load()
+            guard current.indices.contains(index) else { return }
+            current.remove(at: index)
+            ScenarioStudioModel.save(current)
+            scenariosPromise.set(current)
         })
         controller?.push(editor)
     }
@@ -694,6 +746,12 @@ private func scenarioStudioMenuController(context: AccountContext) -> ItemListCo
             var current = ScenarioStudioModel.load()
             guard current.indices.contains(newIndex) else { return }
             current[newIndex] = updated
+            ScenarioStudioModel.save(current)
+            scenariosPromise.set(current)
+        }, onDelete: {
+            var current = ScenarioStudioModel.load()
+            guard current.indices.contains(newIndex) else { return }
+            current.remove(at: newIndex)
             ScenarioStudioModel.save(current)
             scenariosPromise.set(current)
         })
@@ -2089,7 +2147,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             self.scenarioDemoMessageIds.append(messageId)
 
             if index + 1 < scenario.messages.count {
-                let parsedInterval = Double(scenario.interval.replacingOccurrences(of: ",", with: ".")) ?? 1.0
+                let intervalValue = scenario.messageIntervals.indices.contains(index) ? scenario.messageIntervals[index] : scenario.interval
+                let parsedInterval = Double(intervalValue.replacingOccurrences(of: ",", with: ".")) ?? 1.0
                 let delay = min(30.0, max(0.5, parsedInterval))
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                     self?.showScenarioDemoMessage(scenario, peerId: peerId, index: index + 1)
