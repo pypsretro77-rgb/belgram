@@ -92,13 +92,15 @@ private enum ScenarioStudioModel {
         var premiumBadge: String
         var premiumBadgeFileId: Int64?
         var selectedUserId: Int64?
+        var showOnlineStatus: Bool
+        var showTypingStatus: Bool
         var messages: [String]
 
         private enum CodingKeys: String, CodingKey {
-            case name, contact, username, avatar, interval, messageIntervals, premium, premiumBadge, premiumBadgeFileId, selectedUserId, messages
+            case name, contact, username, avatar, interval, messageIntervals, premium, premiumBadge, premiumBadgeFileId, selectedUserId, showOnlineStatus, showTypingStatus, messages
         }
 
-        init(name: String, contact: String, avatar: String, interval: String, messages: [String], messageIntervals: [String] = [], username: String = "@username", premium: Bool = false, premiumBadge: String = "★", premiumBadgeFileId: Int64? = nil, selectedUserId: Int64? = nil) {
+        init(name: String, contact: String, avatar: String, interval: String, messages: [String], messageIntervals: [String] = [], username: String = "@username", premium: Bool = false, premiumBadge: String = "★", premiumBadgeFileId: Int64? = nil, selectedUserId: Int64? = nil, showOnlineStatus: Bool = true, showTypingStatus: Bool = true) {
             self.name = name
             self.contact = contact
             self.username = username
@@ -109,6 +111,8 @@ private enum ScenarioStudioModel {
             self.premiumBadge = premiumBadge
             self.premiumBadgeFileId = premiumBadgeFileId
             self.selectedUserId = selectedUserId
+            self.showOnlineStatus = showOnlineStatus
+            self.showTypingStatus = showTypingStatus
             self.messages = messages
         }
 
@@ -126,6 +130,8 @@ private enum ScenarioStudioModel {
             self.premiumBadge = try c.decodeIfPresent(String.self, forKey: .premiumBadge) ?? "★"
             self.premiumBadgeFileId = try c.decodeIfPresent(Int64.self, forKey: .premiumBadgeFileId)
             self.selectedUserId = try c.decodeIfPresent(Int64.self, forKey: .selectedUserId)
+            self.showOnlineStatus = try c.decodeIfPresent(Bool.self, forKey: .showOnlineStatus) ?? true
+            self.showTypingStatus = try c.decodeIfPresent(Bool.self, forKey: .showTypingStatus) ?? true
         }
     }
 
@@ -244,6 +250,8 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
     case premium
     case premiumBadge(value: String)
     case user(value: String)
+    case onlineStatus
+    case typingStatus
     case messagesHeader
     case message(index: Int, value: String)
     case messageInterval(index: Int, value: String)
@@ -253,7 +261,7 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .parameters, .messages, .parametersHeader, .field, .premium, .premiumBadge, .user:
+        case .parameters, .messages, .parametersHeader, .field, .premium, .premiumBadge, .user, .onlineStatus, .typingStatus:
             return 0
         case .messagesHeader, .message, .messageInterval:
             return 1
@@ -278,6 +286,8 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
         case .premium: return 15
         case .premiumBadge: return 16
         case .user: return 17
+        case .onlineStatus: return 18
+        case .typingStatus: return 19
         case .messagesHeader: return 20
         case let .message(index, _): return 100 + Int32(index)
         case let .messageInterval(index, _): return 200 + Int32(index)
@@ -340,6 +350,20 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
             )
         case let .user(value):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Юзер", label: value, sectionId: self.section, style: .blocks, action: { arguments.chooseContact() })
+        case .onlineStatus:
+            let scenario = arguments.current()
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Статус «в сети»", value: scenario.showOnlineStatus, sectionId: self.section, style: .blocks, updated: { value in
+                var updated = arguments.current()
+                updated.showOnlineStatus = value
+                arguments.update(updated)
+            })
+        case .typingStatus:
+            let scenario = arguments.current()
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Анимация «печатает…»", value: scenario.showTypingStatus, sectionId: self.section, style: .blocks, updated: { value in
+                var updated = arguments.current()
+                updated.showTypingStatus = value
+                arguments.update(updated)
+            })
         case let .premiumBadge(value):
             return ItemListDisclosureItem(
                 presentationData: presentationData,
@@ -467,6 +491,8 @@ private func scenarioStudioSubpageController(context: AccountContext, scenarioPr
                 .user(value: scenario.contact.isEmpty ? "Выбрать пользователя" : scenario.contact),
                 .field(.avatar, title: "Аватар", value: scenario.avatar, placeholder: "URL аватара", id: 4),
                 .field(.interval, title: "Задержка, сек.", value: scenario.interval, placeholder: "0.8", id: 5),
+                .onlineStatus,
+                .typingStatus,
                 .premium,
                 .premiumBadge(value: scenario.premiumBadge.isEmpty ? "Не выбран" : scenario.premiumBadge)
             ]
@@ -2092,6 +2118,15 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
               let scenario = ScenarioStudioModel.takeActiveDemo(for: self.chatLocation.peerId) else { return }
         // These are local Postbox-only messages in the Local namespace. They use the
         // normal chat history renderer, but are never sent to Telegram's servers.
+        let firstLine = scenario.messages.first ?? ""
+        let firstIsIncoming = !firstLine.hasPrefix("Я:") && !firstLine.hasPrefix("Я :") && !firstLine.hasPrefix("Me:")
+        if firstIsIncoming && scenario.showTypingStatus {
+            ChatTitleView.setScenarioStatus(peerId: peerId, status: .typing)
+        } else if scenario.showOnlineStatus {
+            ChatTitleView.setScenarioStatus(peerId: peerId, status: .online)
+        } else {
+            ChatTitleView.setScenarioStatus(peerId: peerId, status: nil)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
             self?.showScenarioDemoMessage(scenario, peerId: peerId, index: 0)
         }
@@ -2102,6 +2137,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
 
         let line = scenario.messages[index]
         let isOutgoing = line.hasPrefix("Я:") || line.hasPrefix("Я :") || line.hasPrefix("Me:")
+        if scenario.showOnlineStatus {
+            ChatTitleView.setScenarioStatus(peerId: peerId, status: .online)
+        } else {
+            ChatTitleView.setScenarioStatus(peerId: peerId, status: nil)
+        }
         let body = line
             .replacingOccurrences(of: "Я:", with: "")
             .replacingOccurrences(of: "Я :", with: "")
@@ -2145,12 +2185,25 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             self.scenarioDemoMessageIds.append(messageId)
 
             if index + 1 < scenario.messages.count {
+                let nextLine = scenario.messages[index + 1]
+                let nextIsIncoming = !nextLine.hasPrefix("Я:") && !nextLine.hasPrefix("Я :") && !nextLine.hasPrefix("Me:")
+                if nextIsIncoming && scenario.showTypingStatus {
+                    ChatTitleView.setScenarioStatus(peerId: peerId, status: .typing)
+                } else if scenario.showOnlineStatus {
+                    ChatTitleView.setScenarioStatus(peerId: peerId, status: .online)
+                } else {
+                    ChatTitleView.setScenarioStatus(peerId: peerId, status: nil)
+                }
                 let intervalValue = scenario.messageIntervals.indices.contains(index) ? scenario.messageIntervals[index] : scenario.interval
                 let parsedInterval = Double(intervalValue.replacingOccurrences(of: ",", with: ".")) ?? 1.0
                 let delay = min(30.0, max(0.5, parsedInterval))
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
                     self?.showScenarioDemoMessage(scenario, peerId: peerId, index: index + 1)
                 }
+            } else if scenario.showOnlineStatus {
+                ChatTitleView.setScenarioStatus(peerId: peerId, status: .online)
+            } else {
+                ChatTitleView.setScenarioStatus(peerId: peerId, status: nil)
             }
         })
     }
