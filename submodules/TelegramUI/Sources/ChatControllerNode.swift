@@ -104,7 +104,7 @@ private enum ScenarioStudioModel {
             self.username = username
             self.avatar = avatar
             self.interval = interval
-            self.messageIntervals = messageIntervals
+            self.messageIntervals = messageIntervals.count == messages.count ? messageIntervals : Array(repeating: interval, count: messages.count)
             self.premium = premium
             self.premiumBadge = premiumBadge
             self.premiumBadgeFileId = premiumBadgeFileId
@@ -120,7 +120,8 @@ private enum ScenarioStudioModel {
             self.avatar = try c.decodeIfPresent(String.self, forKey: .avatar) ?? ""
             self.interval = try c.decodeIfPresent(String.self, forKey: .interval) ?? "0.8"
             self.messages = try c.decodeIfPresent([String].self, forKey: .messages) ?? []
-            self.messageIntervals = try c.decodeIfPresent([String].self, forKey: .messageIntervals) ?? Array(repeating: self.interval, count: self.messages.count)
+            let decodedIntervals = try c.decodeIfPresent([String].self, forKey: .messageIntervals) ?? []
+            self.messageIntervals = decodedIntervals.count == self.messages.count ? decodedIntervals : Array(repeating: self.interval, count: self.messages.count)
             self.premium = try c.decodeIfPresent(Bool.self, forKey: .premium) ?? false
             self.premiumBadge = try c.decodeIfPresent(String.self, forKey: .premiumBadge) ?? "★"
             self.premiumBadgeFileId = try c.decodeIfPresent(Int64.self, forKey: .premiumBadgeFileId)
@@ -911,7 +912,8 @@ private final class ScenarioChatPreview: UIView, UITextFieldDelegate {
         let body = line.replacingOccurrences(of: "Я:", with: "").replacingOccurrences(of: "Я :", with: "").replacingOccurrences(of: "Me:", with: "")
             .replacingOccurrences(of: "Собеседник:", with: "").replacingOccurrences(of: "Собеседник :", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let delay = max(0.15, Double(self.scenario.interval.replacingOccurrences(of: ",", with: ".")) ?? 0.8)
+        let intervalValue = self.scenario.messageIntervals.indices.contains(self.messageIndex - 1) ? self.scenario.messageIntervals[self.messageIndex - 1] : self.scenario.interval
+        let delay = max(0.15, Double(intervalValue.replacingOccurrences(of: ",", with: ".")) ?? 0.8)
         DispatchQueue.main.asyncAfter(deadline: .now() + (self.messageIndex == 1 ? 0.15 : delay)) { [weak self] in
             guard let self, self.window != nil else { return }
             self.addMessage(body, outgoing: isOutgoing)
