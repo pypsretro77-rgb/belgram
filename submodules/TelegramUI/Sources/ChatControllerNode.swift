@@ -2138,11 +2138,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         let firstLine = scenario.messages.first ?? ""
         let firstIsIncoming = !scenarioLineIsOutgoing(firstLine)
         if firstIsIncoming && scenario.showTypingStatus {
-            ChatTitleView.setScenarioStatus(peerId: peerId, status: .typing)
+            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .typing)
         } else if scenario.showOnlineStatus {
-            ChatTitleView.setScenarioStatus(peerId: peerId, status: .online)
+            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
         } else {
-            ChatTitleView.setScenarioStatus(peerId: peerId, status: nil)
+            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
             self?.showScenarioDemoMessage(scenario, peerId: peerId, index: 0)
@@ -2155,9 +2155,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         let line = scenario.messages[index]
         let isOutgoing = scenarioLineIsOutgoing(line)
         if scenario.showOnlineStatus {
-            ChatTitleView.setScenarioStatus(peerId: peerId, status: .online)
+            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
         } else {
-            ChatTitleView.setScenarioStatus(peerId: peerId, status: nil)
+            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
         }
         let body = scenarioMessageBody(line)
 
@@ -2199,11 +2199,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                 let nextLine = scenario.messages[index + 1]
                 let nextIsIncoming = !scenarioLineIsOutgoing(nextLine)
                 if nextIsIncoming && scenario.showTypingStatus {
-                    ChatTitleView.setScenarioStatus(peerId: peerId, status: .typing)
+                    ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .typing)
                 } else if scenario.showOnlineStatus {
-                    ChatTitleView.setScenarioStatus(peerId: peerId, status: .online)
+                    ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
                 } else {
-                    ChatTitleView.setScenarioStatus(peerId: peerId, status: nil)
+                    ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
                 }
                 let intervalValue = scenario.messageIntervals.indices.contains(index) ? scenario.messageIntervals[index] : scenario.interval
                 let parsedInterval = Double(intervalValue.replacingOccurrences(of: ",", with: ".")) ?? 1.0
@@ -2212,9 +2212,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                     self?.showScenarioDemoMessage(scenario, peerId: peerId, index: index + 1)
                 }
             } else if scenario.showOnlineStatus {
-                ChatTitleView.setScenarioStatus(peerId: peerId, status: .online)
+                ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
             } else {
-                ChatTitleView.setScenarioStatus(peerId: peerId, status: nil)
+                ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
             }
         })
     }
