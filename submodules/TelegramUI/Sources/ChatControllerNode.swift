@@ -1179,6 +1179,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     private weak var scenarioStudioController: ItemListController?
     private var scenarioStudioTapGesture: UITapGestureRecognizer?
     private var scenarioDemoMessageIds: [MessageId] = []
+    private var pendingScenarioDemo: (scenario: ScenarioStudioModel.Scenario, peerId: PeerId)?
+    private var scenarioDemoStartScheduled = false
+    private var scenarioTypingGeneration: Int = 0
     
     let navigationBar: NavigationBar?
     let statusBar: StatusBar?
@@ -2146,23 +2149,39 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
     }
 
     private func presentScenarioDemoIfNeeded() {
-        // The history callback can run while navigation is still switching chats.
-        // Keep checking until the destination peer matches the queued scenario.
-        guard let peerId = self.chatLocation.peerId,
-              let scenario = ScenarioStudioModel.takeActiveDemo(for: self.chatLocation.peerId) else { return }
-        // These are local Postbox-only messages in the Local namespace. They use the
-        // normal chat history renderer, but are never sent to Telegram's servers.
-        let firstLine = scenario.messages.first ?? ""
-        let firstIsIncoming = !scenarioLineIsOutgoing(firstLine)
-        if firstIsIncoming && scenario.showTypingStatus {
-            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .typing)
-        } else if scenario.showOnlineStatus {
-            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
-        } else {
-            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
+        guard let peerId = self.chatLocation.peerId else { return }
+        if self.pendingScenarioDemo == nil,
+           let scenario = ScenarioStudioModel.takeActiveDemo(for: peerId) {
+            self.pendingScenarioDemo = (scenario, peerId)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-            self?.showScenarioDemoMessage(scenario, peerId: peerId, index: 0)
+        guard let pending = self.pendingScenarioDemo,
+              pending.peerId == peerId,
+              !self.scenarioDemoStartScheduled else { return }
+        // A destination ChatControllerNode can receive its first layout before its
+        // view is attached to the window. Keep the scenario queued until it is visible.
+        self.scenarioDemoStartScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self else { return }
+            self.scenarioDemoStartScheduled = false
+            guard self.chatLocation.peerId == pending.peerId else { return }
+            guard self.view.window != nil else {
+                self.presentScenarioDemoIfNeeded()
+                return
+            }
+            self.pendingScenarioDemo = nil
+            let firstLine = pending.scenario.messages.first ?? ""
+            let firstIsIncoming = !scenarioLineIsOutgoing(firstLine)
+            if firstIsIncoming && pending.scenario.showTypingStatus {
+                ChatTitleComponent.setScenarioStatus(peerId: pending.peerId, status: .typing)
+            } else if pending.scenario.showOnlineStatus {
+                ChatTitleComponent.setScenarioStatus(peerId: pending.peerId, status: .online)
+            } else {
+                ChatTitleComponent.setScenarioStatus(peerId: pending.peerId, status: nil)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+                guard let self, self.chatLocation.peerId == pending.peerId else { return }
+                self.showScenarioDemoMessage(pending.scenario, peerId: pending.peerId, index: 0)
+            }
         }
     }
 
@@ -2195,7 +2214,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
 
     private func addScenarioDemoMessage(_ scenario: ScenarioStudioModel.Scenario, peerId: PeerId, index: Int, text: String, media: [Media]) {
         let line = scenario.messages[index]
-        let isOutgoing = scenarioLineIsOutgoing(line)
+        // /soft is an incoming gift action in Studio Scenarios, even if the line
+        // was accidentally prefixed with Я: in the editor.
+        let body = scenarioMessageBody(line)
+        let isSoftCommand = body.split(whereSeparator: { $0.isWhitespace }).first?.lowercased() == "/soft"
+        let isOutgoing = !isSoftCommand && scenarioLineIsOutgoing(line)
         let uniqueId = Int64.random(in: 1 ..< Int64.max)
         let message = StoreMessage(
             peerId: peerId,
@@ -2351,6 +2374,43 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             return
         }
 
+        if isOutgoing {
+            self.typeScenarioMessage(body, scenario: scenario, peerId: peerId, index: index)
+        } else {
+            self.addScenarioPlainTextMessage(body, outgoing: false, scenario: scenario, peerId: peerId, index: index)
+        }
+    }
+
+    private func typeScenarioMessage(_ text: String, scenario: ScenarioStudioModel.Scenario, peerId: PeerId, index: Int) {
+        guard !text.isEmpty, let controller = self.controller else {
+            self.addScenarioPlainTextMessage(text, outgoing: true, scenario: scenario, peerId: peerId, index: index)
+            return
+        }
+        self.scenarioTypingGeneration += 1
+        let generation = self.scenarioTypingGeneration
+        let characters = Array(text)
+        func typeCharacter(_ position: Int) {
+            guard self.scenarioTypingGeneration == generation,
+                  self.chatLocation.peerId == peerId else { return }
+            if position >= characters.count {
+                controller.updateChatPresentationInterfaceState(animated: true, interactive: false, { state in
+                    state.updatedInterfaceState { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: NSAttributedString(string: ""))) }
+                })
+                self.addScenarioPlainTextMessage(text, outgoing: true, scenario: scenario, peerId: peerId, index: index)
+                return
+            }
+            let typed = String(characters.prefix(position + 1))
+            controller.updateChatPresentationInterfaceState(animated: true, interactive: false, { state in
+                state.updatedInterfaceState { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: NSAttributedString(string: typed))) }
+            })
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.045) {
+                typeCharacter(position + 1)
+            }
+        }
+        typeCharacter(0)
+    }
+
+    private func addScenarioPlainTextMessage(_ text: String, outgoing: Bool, scenario: ScenarioStudioModel.Scenario, peerId: PeerId, index: Int) {
         let uniqueId = Int64.random(in: 1 ..< Int64.max)
         let localMessage = StoreMessage(
             peerId: peerId,
@@ -2360,17 +2420,16 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             groupingKey: nil,
             threadId: nil,
             timestamp: Int32(Date().timeIntervalSince1970),
-            flags: isOutgoing ? [] : [.Incoming],
+            flags: outgoing ? [] : [.Incoming],
             tags: [],
             globalTags: [],
             localTags: [],
             forwardInfo: nil,
-            authorId: isOutgoing ? self.context.account.peerId : peerId,
-            text: body,
+            authorId: outgoing ? self.context.account.peerId : peerId,
+            text: text,
             attributes: [],
             media: []
         )
-
         let account = self.context.account
         let _ = (account.postbox.transaction { transaction -> MessageId? in
             return transaction.addMessages([localMessage], location: .Random)[uniqueId]
