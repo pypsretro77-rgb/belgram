@@ -2253,13 +2253,15 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         switch item.content {
             case let .message(message, value, _, attributes, _):
-                read = value
+                // Scenario Studio messages are local-only previews. Show outgoing
+                // preview messages as read so their bubbles use Telegram's double-check state.
+                read = value || (message.id.namespace == Namespaces.Message.Local && !message.flags.contains(.Incoming))
                 isItemPinned = message.tags.contains(.pinned)
                 if attributes.isCentered {
                     alignment = .center
                 }
             case let .group(messages):
-                read = messages[0].1
+                read = messages[0].1 || (messages[0].0.id.namespace == Namespaces.Message.Local && !messages[0].0.flags.contains(.Incoming))
                 for message in messages {
                     if message.0.tags.contains(.pinned) {
                         isItemPinned = true
