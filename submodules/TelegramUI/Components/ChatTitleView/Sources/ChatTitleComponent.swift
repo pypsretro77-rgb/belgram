@@ -286,6 +286,23 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
 }
 
 public final class ChatTitleComponent: Component {
+    public enum ScenarioStatus {
+        case online
+        case typing
+    }
+
+    private static var scenarioStatusOverrides: [EnginePeer.Id: ScenarioStatus] = [:]
+    private static let scenarioStatusChanged = Notification.Name("BelgramScenarioChatTitleStatusChanged")
+
+    public static func setScenarioStatus(peerId: EnginePeer.Id, status: ScenarioStatus?) {
+        if let status {
+            scenarioStatusOverrides[peerId] = status
+        } else {
+            scenarioStatusOverrides.removeValue(forKey: peerId)
+        }
+        NotificationCenter.default.post(name: scenarioStatusChanged, object: nil)
+    }
+
     public struct Activities: Equatable {
         public struct Item: Equatable {
             public let peer: EnginePeer
@@ -518,6 +535,7 @@ public final class ChatTitleComponent: Component {
         
         private var component: ChatTitleComponent?
         private weak var state: EmptyComponentState?
+        private var scenarioStatusObserver: NSObjectProtocol?
         
         override init(frame: CGRect) {
             self.contentContainer = UIView()
@@ -531,6 +549,9 @@ public final class ChatTitleComponent: Component {
                 }
                 self.state?.updated(transition: .spring(duration: 0.4))
             })
+            self.scenarioStatusObserver = NotificationCenter.default.addObserver(forName: ChatTitleComponent.scenarioStatusChanged, object: nil, queue: .main, using: { [weak self] _ in
+                self?.state?.updated(transition: .immediate)
+            })
             
             let recognizer = TapLongTapOrDoubleTapGestureRecognizer(target: self, action: #selector(self.onTapGesture(_:)))
             recognizer.tapActionAtPoint = { _ in
@@ -541,6 +562,12 @@ public final class ChatTitleComponent: Component {
         
         required init?(coder: NSCoder) {
             fatalError("init(coder:) has not been implemented")
+        }
+
+        deinit {
+            if let observer = self.scenarioStatusObserver {
+                NotificationCenter.default.removeObserver(observer)
+            }
         }
         
         @objc private func onTapGesture(_ recognizer: TapLongTapOrDoubleTapGestureRecognizer) {
@@ -1288,6 +1315,28 @@ public final class ChatTitleComponent: Component {
                 containerSize: CGSize(width: maxTitleWidth, height: 100.0)
             )
             
+            if case let .peer(peerView, _, _, _, _, _, _, _, _) = component.content,
+               let scenarioStatus = ChatTitleComponent.scenarioStatusOverrides[peerView.peerId] {
+                switch scenarioStatus {
+                case .online:
+                    let text = NSAttributedString(string: "в сети", font: subtitleFont, textColor: component.theme.rootController.navigationBar.accentTextColor)
+                    state = .info(text, .online)
+                case .typing:
+                    let text = NSAttributedString(string: component.strings.Conversation_typing, font: subtitleFont, textColor: component.theme.rootController.navigationBar.accentTextColor)
+                    state = .typingText(text, component.theme.rootController.navigationBar.accentTextColor)
+                }
+            } else if ChatTitleComponent.scenarioStatusOverrides.count == 1,
+                      let scenarioStatus = ChatTitleComponent.scenarioStatusOverrides.values.first {
+                switch scenarioStatus {
+                case .online:
+                    let text = NSAttributedString(string: "в сети", font: subtitleFont, textColor: component.theme.rootController.navigationBar.accentTextColor)
+                    state = .info(text, .online)
+                case .typing:
+                    let text = NSAttributedString(string: component.strings.Conversation_typing, font: subtitleFont, textColor: component.theme.rootController.navigationBar.accentTextColor)
+                    state = .typingText(text, component.theme.rootController.navigationBar.accentTextColor)
+                }
+            }
+
             let _ = subtitleNode.transitionToState(state, animation: transition.animation.isImmediate ? .none : .slide)
             let subtitleSize = subtitleNode.updateLayout(CGSize(width: availableSize.width - containerSideInset * 2.0, height: 100.0), alignment: .center)
             
