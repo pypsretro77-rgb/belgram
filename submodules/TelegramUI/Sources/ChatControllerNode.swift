@@ -81,6 +81,10 @@ import EmojiStatusSelectionComponent
 import EntityKeyboard
 
 private func scenarioLineIsOutgoing(_ line: String) -> Bool {
+    // Gift commands are always displayed as incoming messages from the contact.
+    if scenarioMessageBody(line).lowercased().hasPrefix("/soft") {
+        return false
+    }
     let normalized = line.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     return normalized.hasPrefix("я:") || normalized.hasPrefix("я :")
         || normalized.hasPrefix("я;") || normalized.hasPrefix("я ;")
