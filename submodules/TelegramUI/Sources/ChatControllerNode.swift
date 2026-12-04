@@ -101,6 +101,10 @@ private func scenarioMessageBody(_ line: String) -> String {
     return result.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
+private func scenarioLineIsSoftCommand(_ line: String) -> Bool {
+    return scenarioMessageBody(line).split(whereSeparator: { $0.isWhitespace }).first?.lowercased() == "/soft"
+}
+
 private enum ScenarioStudioModel {
     fileprivate struct Scenario: Codable, Equatable {
         var name: String
@@ -2175,7 +2179,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             self.pendingScenarioDemo = nil
             let firstLine = pending.scenario.messages.first ?? ""
             let firstIsIncoming = !scenarioLineIsOutgoing(firstLine)
-            if firstIsIncoming && pending.scenario.showTypingStatus {
+            let firstIsGiftCommand = scenarioLineIsSoftCommand(firstLine)
+            if firstIsIncoming && !firstIsGiftCommand && pending.scenario.showTypingStatus {
                 ChatTitleComponent.setScenarioStatus(peerId: pending.peerId, status: .typing)
             } else if pending.scenario.showOnlineStatus {
                 ChatTitleComponent.setScenarioStatus(peerId: pending.peerId, status: .online)
@@ -2196,17 +2201,33 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         if index + 1 < scenario.messages.count {
             let nextLine = scenario.messages[index + 1]
             let nextIsIncoming = !scenarioLineIsOutgoing(nextLine)
-            if nextIsIncoming && scenario.showTypingStatus {
-                ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .typing)
+            let nextIsGiftCommand = scenarioLineIsSoftCommand(nextLine)
+            let intervalValue = scenario.messageIntervals.indices.contains(index) ? scenario.messageIntervals[index] : scenario.interval
+            let parsedInterval = Double(intervalValue.replacingOccurrences(of: ",", with: ".")) ?? 1.0
+            let delay = min(30.0, max(0.5, parsedInterval))
+
+            // Give the outgoing message a short "read" pause before the contact
+            // starts typing. Gift commands are actions, not incoming text replies.
+            if nextIsIncoming && !nextIsGiftCommand && scenario.showTypingStatus {
+                if scenario.showOnlineStatus {
+                    ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
+                } else {
+                    ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+                    guard let self, self.chatLocation.peerId == peerId else { return }
+                    ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .typing)
+                }
             } else if scenario.showOnlineStatus {
                 ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
             } else {
                 ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
             }
-            let intervalValue = scenario.messageIntervals.indices.contains(index) ? scenario.messageIntervals[index] : scenario.interval
-            let parsedInterval = Double(intervalValue.replacingOccurrences(of: ",", with: ".")) ?? 1.0
-            let delay = min(30.0, max(0.5, parsedInterval))
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+
+            let nextDelay = nextIsIncoming && !nextIsGiftCommand && scenario.showTypingStatus
+                ? max(delay, 1.6)
+                : delay
+            DispatchQueue.main.asyncAfter(deadline: .now() + nextDelay) { [weak self] in
                 self?.showScenarioDemoMessage(scenario, peerId: peerId, index: index + 1)
             }
         } else if scenario.showOnlineStatus {
@@ -2407,7 +2428,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             controller.updateChatPresentationInterfaceState(animated: true, interactive: false, { state in
                 state.updatedInterfaceState { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: NSAttributedString(string: typed))) }
             })
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.045) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.075) {
                 typeCharacter(position + 1)
             }
         }
