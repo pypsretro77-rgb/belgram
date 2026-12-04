@@ -243,6 +243,7 @@ private final class ScenarioStudioEditorArguments {
     var update: (ScenarioStudioModel.Scenario) -> Void = { _ in }
     var save: () -> Void = {}
     var addMessage: () -> Void = {}
+    var deleteMessage: (Int) -> Void = { _ in }
     var openParameters: () -> Void = {}
     var openMessages: () -> Void = {}
     var choosePremiumBadge: () -> Void = {}
@@ -272,6 +273,7 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
     case messagesHeader
     case message(index: Int, value: String)
     case messageInterval(index: Int, value: String)
+    case deleteMessage(index: Int)
     case save
     case deleteScenario
     case launch
@@ -280,7 +282,7 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
         switch self {
         case .parameters, .messages, .parametersHeader, .field, .premium, .premiumBadge, .user, .onlineStatus, .typingStatus:
             return 0
-        case .messagesHeader, .message, .messageInterval:
+        case .messagesHeader, .message, .messageInterval, .deleteMessage:
             return 1
         case .save, .launch, .deleteScenario:
             return 2
@@ -308,6 +310,7 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
         case .messagesHeader: return 20
         case let .message(index, _): return 100 + Int32(index)
         case let .messageInterval(index, _): return 200 + Int32(index)
+        case let .deleteMessage(index): return 300 + Int32(index)
         case .save: return 10000
         case .launch: return 10001
         case .deleteScenario: return 10002
@@ -432,6 +435,10 @@ private enum ScenarioStudioEditorEntry: ItemListNodeEntry {
                 },
                 action: {}
             )
+        case let .deleteMessage(index):
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Удалить сообщение \(index + 1)", kind: .generic, alignment: .center, sectionId: self.section, style: .blocks, action: {
+                arguments.deleteMessage(index)
+            })
         case .save:
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Сохранить сценарий", kind: .generic, alignment: .center, sectionId: self.section, style: .blocks, action: {
                 arguments.save()
@@ -519,6 +526,7 @@ private func scenarioStudioSubpageController(context: AccountContext, scenarioPr
                 entries.append(.message(index: index, value: message))
                 let delay = scenario.messageIntervals.indices.contains(index) ? scenario.messageIntervals[index] : scenario.interval
                 entries.append(.messageInterval(index: index, value: delay))
+                entries.append(.deleteMessage(index: index))
             }
         }
         let controllerState = ItemListControllerState(
@@ -644,6 +652,15 @@ private func scenarioStudioEditorController(context: AccountContext, scenario: S
     arguments.addMessage = {
         currentScenario.messages.append("")
         currentScenario.messageIntervals.append(currentScenario.interval)
+        scenarioPromise.set(currentScenario)
+        onSave(currentScenario)
+    }
+    arguments.deleteMessage = { index in
+        guard currentScenario.messages.indices.contains(index) else { return }
+        currentScenario.messages.remove(at: index)
+        if currentScenario.messageIntervals.indices.contains(index) {
+            currentScenario.messageIntervals.remove(at: index)
+        }
         scenarioPromise.set(currentScenario)
         onSave(currentScenario)
     }
