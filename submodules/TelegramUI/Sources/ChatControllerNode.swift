@@ -2149,6 +2149,64 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
         }
     }
 
+    private func completeScenarioDemoMessage(_ scenario: ScenarioStudioModel.Scenario, peerId: PeerId, index: Int, messageId: MessageId?) {
+        if let messageId {
+            self.scenarioDemoMessageIds.append(messageId)
+        }
+        if index + 1 < scenario.messages.count {
+            let nextLine = scenario.messages[index + 1]
+            let nextIsIncoming = !scenarioLineIsOutgoing(nextLine)
+            if nextIsIncoming && scenario.showTypingStatus {
+                ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .typing)
+            } else if scenario.showOnlineStatus {
+                ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
+            } else {
+                ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
+            }
+            let intervalValue = scenario.messageIntervals.indices.contains(index) ? scenario.messageIntervals[index] : scenario.interval
+            let parsedInterval = Double(intervalValue.replacingOccurrences(of: ",", with: ".")) ?? 1.0
+            let delay = min(30.0, max(0.5, parsedInterval))
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.showScenarioDemoMessage(scenario, peerId: peerId, index: index + 1)
+            }
+        } else if scenario.showOnlineStatus {
+            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
+        } else {
+            ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
+        }
+    }
+
+    private func addScenarioDemoMessage(_ scenario: ScenarioStudioModel.Scenario, peerId: PeerId, index: Int, text: String, media: [Media]) {
+        let line = scenario.messages[index]
+        let isOutgoing = scenarioLineIsOutgoing(line)
+        let uniqueId = Int64.random(in: 1 ..< Int64.max)
+        let message = StoreMessage(
+            peerId: peerId,
+            namespace: Namespaces.Message.Local,
+            customStableId: nil,
+            globallyUniqueId: uniqueId,
+            groupingKey: nil,
+            threadId: nil,
+            timestamp: Int32(Date().timeIntervalSince1970),
+            flags: isOutgoing ? [] : [.Incoming],
+            tags: [],
+            globalTags: [],
+            localTags: [],
+            forwardInfo: nil,
+            authorId: isOutgoing ? self.context.account.peerId : peerId,
+            text: text,
+            attributes: [],
+            media: media
+        )
+        let account = self.context.account
+        let _ = (account.postbox.transaction { transaction -> MessageId? in
+            return transaction.addMessages([message], location: .Random)[uniqueId]
+        } |> deliverOnMainQueue).start(next: { [weak self] messageId in
+            guard let self else { return }
+            self.completeScenarioDemoMessage(scenario, peerId: peerId, index: index, messageId: messageId)
+        })
+    }
+
     private func showScenarioDemoMessage(_ scenario: ScenarioStudioModel.Scenario, peerId: PeerId, index: Int) {
         guard index < scenario.messages.count else { return }
 
@@ -2160,6 +2218,102 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
         }
         let body = scenarioMessageBody(line)
+        let parts = body.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let isSoft = parts.first?.lowercased() == "/soft"
+
+        if isSoft {
+            let slug: String? = {
+                guard parts.count == 2, let url = URL(string: parts[1]),
+                      let host = url.host?.lowercased(), host == "t.me" || host == "telegram.me",
+                      let nftIndex = url.pathComponents.firstIndex(of: "nft"),
+                      url.pathComponents.count > nftIndex + 1 else { return nil }
+                return url.pathComponents[nftIndex + 1]
+            }()
+            let isLegacyRandom = parts.count == 3 && parts[1].lowercased() == "random"
+            let isRandomGift = parts.count >= 4 && parts[2].lowercased() == "random"
+                && (parts[3].lowercased() == "gift" || parts[3].lowercased() == "nft")
+            let isPlainPeerRandom = parts.count == 2 && Int64(parts[1]) == peerId.id._internalGetInt64Value()
+            let randomPeerId = isLegacyRandom ? Int64(parts[2]) : (isRandomGift ? Int64(parts[1]) : (isPlainPeerRandom ? Int64(parts[1]) : nil))
+            let isValidRandom = (isLegacyRandom || isRandomGift || isPlainPeerRandom)
+                && randomPeerId == peerId.id._internalGetInt64Value()
+
+            if let slug {
+                let _ = (self.context.engine.payments.cachedUniqueStarGift(slug: slug)
+                |> take(1)
+                |> deliverOnMainQueue).start(next: { [weak self] cachedGift in
+                    guard let self else { return }
+                    let giftSignal = cachedGift.map { .single($0) }
+                        ?? self.context.engine.payments.getUniqueStarGift(slug: slug)
+                    let _ = (giftSignal |> deliverOnMainQueue).start(next: { [weak self] uniqueGift in
+                        guard let self else { return }
+                        let action = TelegramMediaAction(action: .starGiftUnique(
+                            gift: .unique(uniqueGift), isUpgrade: false, isTransferred: false,
+                            savedToProfile: false, canExportDate: nil, transferStars: nil,
+                            isRefunded: false, isPrepaidUpgrade: false, peerId: nil, senderId: nil,
+                            savedId: nil, resaleAmount: nil, canTransferDate: nil, canResaleDate: nil,
+                            dropOriginalDetailsStars: nil, assigned: false, fromOffer: false,
+                            canCraftAt: nil, isCrafted: false,
+                            text: "Локальный просмотр сценария — NFT не передан.", entities: nil, nameHidden: false
+                        ))
+                        self.addScenarioDemoMessage(scenario, peerId: peerId, index: index, text: "", media: [action])
+                    }, error: { [weak self] _ in
+                        guard let self else { return }
+                        self.addScenarioDemoMessage(scenario, peerId: peerId, index: index, text: "Не удалось загрузить NFT: \(slug)", media: [])
+                    })
+                })
+                return
+            }
+
+            if isValidRandom {
+                let giftsSignal = self.context.engine.payments.keepStarGiftsUpdated()
+                |> mapToSignal { _ in self.context.engine.payments.cachedStarGifts() |> take(1) }
+                |> deliverOnMainQueue
+                let requestedBackground = isRandomGift
+                    ? parts.dropFirst(4).first(where: { $0.lowercased().hasPrefix("bg=") }).map { String($0.dropFirst(3)).lowercased() }
+                    : nil
+                let _ = giftsSignal.start(next: { [weak self] gifts in
+                    guard let self else { return }
+                    let regularGifts = (gifts ?? []).compactMap { gift -> StarGift.Gift? in
+                        if case let .generic(value) = gift { return value }
+                        return nil
+                    }
+                    let candidates: [StarGift.Gift]
+                    if requestedBackground == "black" {
+                        candidates = regularGifts.filter { gift in
+                            guard let bg = gift.background else { return false }
+                            let edge = UInt32(bitPattern: bg.edgeColor)
+                            let center = UInt32(bitPattern: bg.centerColor)
+                            let brightness = (0.2126 * (Double((edge >> 16) & 255) + Double((center >> 16) & 255)) / 510.0)
+                                + (0.7152 * (Double((edge >> 8) & 255) + Double((center >> 8) & 255)) / 510.0)
+                                + (0.0722 * (Double(edge & 255) + Double(center & 255)) / 510.0)
+                            return brightness < 0.20
+                        }
+                    } else {
+                        candidates = regularGifts
+                    }
+                    guard let selected = candidates.randomElement() else {
+                        self.addScenarioDemoMessage(scenario, peerId: peerId, index: index,
+                            text: requestedBackground == "black" ? "Нет подарка с фоном bg=black в загруженном каталоге." : "Каталог подарков пока не загружен.", media: [])
+                        return
+                    }
+                    let action = TelegramMediaAction(action: .starGift(
+                        gift: .generic(selected), convertStars: nil,
+                        text: "Локальный просмотр сценария — подарок не передан.", entities: nil,
+                        nameHidden: false, savedToProfile: false, converted: false, upgraded: false,
+                        canUpgrade: false, upgradeStars: nil, isRefunded: false, isPrepaidUpgrade: false,
+                        upgradeMessageId: nil, peerId: nil, senderId: nil, savedId: nil,
+                        prepaidUpgradeHash: nil, giftMessageId: nil, upgradeSeparate: false,
+                        isAuctionAcquired: false, toPeerId: nil, number: nil
+                    ))
+                    self.addScenarioDemoMessage(scenario, peerId: peerId, index: index, text: "", media: [action])
+                })
+                return
+            }
+
+            self.addScenarioDemoMessage(scenario, peerId: peerId, index: index,
+                text: "Формат /soft: ссылка t.me/nft/… или /soft ID random nft bg=black.", media: [])
+            return
+        }
 
         let uniqueId = Int64.random(in: 1 ..< Int64.max)
         let localMessage = StoreMessage(
@@ -2186,36 +2340,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             return transaction.addMessages([localMessage], location: .Random)[uniqueId]
         }
         |> deliverOnMainQueue).start(next: { [weak self] messageId in
-            guard let messageId else { return }
-            guard let self else {
-                let _ = account.postbox.transaction { transaction -> Void in
-                    transaction.deleteMessages([messageId], forEachMedia: nil)
-                }.start()
-                return
-            }
-            self.scenarioDemoMessageIds.append(messageId)
-
-            if index + 1 < scenario.messages.count {
-                let nextLine = scenario.messages[index + 1]
-                let nextIsIncoming = !scenarioLineIsOutgoing(nextLine)
-                if nextIsIncoming && scenario.showTypingStatus {
-                    ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .typing)
-                } else if scenario.showOnlineStatus {
-                    ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
-                } else {
-                    ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
-                }
-                let intervalValue = scenario.messageIntervals.indices.contains(index) ? scenario.messageIntervals[index] : scenario.interval
-                let parsedInterval = Double(intervalValue.replacingOccurrences(of: ",", with: ".")) ?? 1.0
-                let delay = min(30.0, max(0.5, parsedInterval))
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    self?.showScenarioDemoMessage(scenario, peerId: peerId, index: index + 1)
-                }
-            } else if scenario.showOnlineStatus {
-                ChatTitleComponent.setScenarioStatus(peerId: peerId, status: .online)
-            } else {
-                ChatTitleComponent.setScenarioStatus(peerId: peerId, status: nil)
-            }
+            guard let self else { return }
+            self.completeScenarioDemoMessage(scenario, peerId: peerId, index: index, messageId: messageId)
         })
     }
 
