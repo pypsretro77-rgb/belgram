@@ -2278,7 +2278,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
 
             if isValidRandom {
                 let giftsSignal = self.context.engine.payments.keepStarGiftsUpdated()
-                |> mapToSignal { _ in self.context.engine.payments.cachedStarGifts() |> take(1) }
+                |> then(self.context.engine.payments.cachedStarGifts() |> take(1))
                 |> deliverOnMainQueue
                 let requestedBackground = isRandomGift
                     ? parts.dropFirst(4).first(where: { $0.lowercased().hasPrefix("bg=") }).map { String($0.dropFirst(3)).lowercased() }
