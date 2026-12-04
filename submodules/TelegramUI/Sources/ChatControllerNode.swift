@@ -2242,9 +2242,21 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
                 |> take(1)
                 |> deliverOnMainQueue).start(next: { [weak self] cachedGift in
                     guard let self else { return }
-                    let giftSignal = cachedGift.map { .single($0) }
-                        ?? self.context.engine.payments.getUniqueStarGift(slug: slug)
-                    let _ = (giftSignal |> deliverOnMainQueue).start(next: { [weak self] uniqueGift in
+                    if let cachedGift {
+                        let action = TelegramMediaAction(action: .starGiftUnique(
+                            gift: .unique(cachedGift), isUpgrade: false, isTransferred: false,
+                            savedToProfile: false, canExportDate: nil, transferStars: nil,
+                            isRefunded: false, isPrepaidUpgrade: false, peerId: nil, senderId: nil,
+                            savedId: nil, resaleAmount: nil, canTransferDate: nil, canResaleDate: nil,
+                            dropOriginalDetailsStars: nil, assigned: false, fromOffer: false,
+                            canCraftAt: nil, isCrafted: false,
+                            text: "Локальный просмотр сценария — NFT не передан.", entities: nil, nameHidden: false
+                        ))
+                        self.addScenarioDemoMessage(scenario, peerId: peerId, index: index, text: "", media: [action])
+                        return
+                    }
+                    let _ = (self.context.engine.payments.getUniqueStarGift(slug: slug)
+                    |> deliverOnMainQueue).start(next: { [weak self] uniqueGift in
                         guard let self else { return }
                         let action = TelegramMediaAction(action: .starGiftUnique(
                             gift: .unique(uniqueGift), isUpgrade: false, isTransferred: false,
