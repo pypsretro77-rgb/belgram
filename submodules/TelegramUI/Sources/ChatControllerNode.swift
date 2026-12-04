@@ -2203,6 +2203,11 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate, UIGestureRecogniz
             return transaction.addMessages([message], location: .Random)[uniqueId]
         } |> deliverOnMainQueue).start(next: { [weak self] messageId in
             guard let self else { return }
+            if !media.isEmpty {
+                let confettiView = ConfettiView(frame: self.view.bounds)
+                confettiView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                self.view.addSubview(confettiView)
+            }
             self.completeScenarioDemoMessage(scenario, peerId: peerId, index: index, messageId: messageId)
         })
     }
